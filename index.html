@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Personal Planner & Calendar</title>
+    <style>
+        /* --- CSS DESIGN SECTION --- */
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, sans-serif; }
+        body { background-color: #f0f2f5; display: flex; justify-content: center; align-items: center; height: 100vh; }
+        
+        .container { 
+            background: white; width: 350px; height: 600px; 
+            border-radius: 20px; box-shadow: 0 10px 25px rgba(0,0,0,0.1); 
+            overflow: hidden; display: flex; flex-direction: column; position: relative; 
+        }
+
+        .hidden { display: none !important; }
+
+        /* Calendar Styling */
+        .cal-header { background: #007bff; color: white; padding: 40px 20px; text-align: center; }
+        .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 10px; padding: 25px; }
+        .day { height: 35px; display: flex; align-items: center; justify-content: center; background: #f8f9fa; border-radius: 5px; font-size: 0.8rem; color: #666; }
+        .today { background: #007bff !important; color: white !important; font-weight: bold; }
+
+        .unlock-section { margin-top: auto; padding: 20px; background: #fafafa; border-top: 1px solid #eee; text-align: center; }
+        #pin-input { width: 80%; padding: 10px; border: 1px solid #ddd; border-radius: 8px; margin-bottom: 10px; text-align: center; }
+
+        /* Chat Styling */
+        .chat-nav { background: #075e54; color: white; padding: 15px; display: flex; justify-content: space-between; align-items: center; }
+        .chat-area { flex: 1; padding: 15px; overflow-y: auto; background: #e5ddd5; display: flex; flex-direction: column; gap: 8px; }
+        .msg { background: white; padding: 8px 12px; border-radius: 10px; max-width: 85%; font-size: 0.9rem; align-self: flex-start; box-shadow: 0 1px 2px rgba(0,0,0,0.1); }
+        
+        .controls { padding: 15px; display: flex; gap: 8px; background: #f0f0f0; }
+        #msg-input { flex: 1; padding: 10px 15px; border: none; border-radius: 20px; outline: none; }
+
+        button { cursor: pointer; border: none; transition: 0.2s; }
+        .btn-blue { background: #007bff; color: white; padding: 10px; width: 80%; border-radius: 8px; }
+        .btn-send { background: #075e54; color: white; width: 40px; height: 40px; border-radius: 50%; font-weight: bold; }
+        .btn-lock { background: #b91c1c; color: white; padding: 5px 10px; border-radius: 5px; font-size: 11px; }
+        .btn-clear { background: #ea580c; color: white; padding: 5px 10px; border-radius: 5px; font-size: 11px; margin-right: 5px; }
+    </style>
+</head>
+<body>
+
+    <div id="calendar-view" class="container">
+        <div class="cal-header">
+            <h1 id="display-day">---</h1>
+            <p id="display-date">---</p>
+        </div>
+        <div class="cal-grid">
+            <div class="day">28</div><div class="day">29</div><div class="day">30</div>
+            <div class="day">31</div><div class="day today">1</div><div class="day">2</div>
+            <div class="day">3</div><div class="day">4</div><div class="day">5</div>
+            <div class="day">6</div><div class="day">7</div><div class="day">8</div>
+            <div class="day">9</div><div class="day">10</div>
+        </div>
+        <div class="unlock-section">
+            <input type="password" id="pin-input" placeholder="Enter System PIN">
+            <button class="btn-blue" onclick="tryUnlock()">Access Planner</button>
+        </div>
+    </div>
+
+    <div id="chat-view" class="container hidden">
+        <div class="chat-nav">
+            <span>Secure Cloud Chat</span>
+            <div>
+                <button class="btn-clear" onclick="clearChats()">Clear</button>
+                <button class="btn-lock" onclick="lockApp()">Lock</button>
+            </div>
+        </div>
+        <div id="msg-list" class="chat-area"></div>
+        <div class="controls">
+            <input type="text" id="msg-input" placeholder="Type message...">
+            <button class="btn-send" onclick="sendToFirebase()">></button>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/9.17.1/firebase-app.js";
+        import { getDatabase, ref, push, onValue, remove, serverTimestamp } from "https://www.gstatic.com/firebasejs/9.17.1/firebase-database.js";
+
+        // Aapki Firebase Config
+        const firebaseConfig = {
+            apiKey: "AIzaSyAQYOVho9g4HHzYji-f_RaWCNVGebAwPXU",
+            authDomain: "celendar-b5cfa.firebaseapp.com",
+            projectId: "celendar-b5cfa",
+            storageBucket: "celendar-b5cfa.firebasestorage.app",
+            messagingSenderId: "153306917480",
+            appId: "1:153306917480:web:03d149e725b7d4ae24e9dd",
+            databaseURL: "https://celendar-b5cfa-default-rtdb.firebaseio.com" // Ensure this is correct in your console
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const db = getDatabase(app);
+        const chatRef = ref(db, 'secret_messages');
+
+        const SECRET_PIN = "786786";
+
+        // Unlock Function
+        window.tryUnlock = function() {
+            if(document.getElementById('pin-input').value === SECRET_PIN) {
+                document.getElementById('calendar-view').classList.add('hidden');
+                document.getElementById('chat-view').classList.remove('hidden');
+                startListening();
+            } else { alert("Wrong Code!"); }
+        };
+
+        // Lock Function
+        window.lockApp = function() {
+            document.getElementById('pin-input').value = "";
+            document.getElementById('chat-view').classList.add('hidden');
+            document.getElementById('calendar-view').classList.remove('hidden');
+        };
+
+        // Send to Firebase
+        window.sendToFirebase = function() {
+            const el = document.getElementById('msg-input');
+            if(el.value.trim() !== "") {
+                push(chatRef, {
+                    text: el.value,
+                    timestamp: serverTimestamp()
+                });
+                el.value = "";
+            }
+        };
+
+        // Listen for Real-time Updates
+        function startListening() {
+            onValue(chatRef, (snapshot) => {
+                const list = document.getElementById('msg-list');
+                list.innerHTML = "";
+                const data = snapshot.val();
+                if(data) {
+                    Object.values(data).forEach(m => {
+                        const div = document.createElement('div');
+                        div.className = 'msg';
+                        div.innerText = m.text;
+                        list.appendChild(div);
+                    });
+                    list.scrollTop = list.scrollHeight;
+                }
+            });
+        }
+
+        // Delete All
+        window.clearChats = function() {
+            if(confirm("Saare messages delete karein?")) remove(chatRef);
+        };
+
+        // Set Date
+        const d = new Date();
+        document.getElementById('display-day').innerText = d.toLocaleDateString('en-US', {weekday:'long'});
+        document.getElementById('display-date').innerText = d.toLocaleDateString('en-US', {month:'long', day:'numeric', year:'numeric'});
+
+        // Enter key support
+        document.getElementById("msg-input").addEventListener("keypress", (e) => { if(e.key === "Enter") sendToFirebase(); });
+    </script>
+</body>
+</html>
